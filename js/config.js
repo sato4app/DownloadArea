@@ -84,6 +84,10 @@ export const CONFIG = {
         BUFFER_R18_MAX: 240,
         BUFFER_R18_STEP: 40,
 
+        // ルートGeoJSON由来の中間点を加算するズームレベル。
+        // 円バッファは作らず、各ズームで「点を含むタイル1枚」のみを対象にする。
+        ROUTE_WAYPOINT_ZOOM_LEVELS: [14, 15, 16, 17, 18],
+
         // 円ポリゴン近似の頂点数（GeoJSON出力用）
         CIRCLE_VERTICES: 64,
 

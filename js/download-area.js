@@ -169,6 +169,15 @@ export class DownloadAreaManager {
         this.updateTileGrid();
     }
 
+    // ルートGeoJSON由来の中間点を含むタイルを返す（[[x, y], ...]）。
+    // 円バッファは作らず、点を含むタイル1枚のみを対象にする。
+    // 対象ズーム（ROUTE_WAYPOINT_ZOOM_LEVELS）以外では空配列を返す。
+    // 統計・タイルグリッド図示・tile_manifest.json で共通に使い、3つの結果を一致させる。
+    routeTilesForZoom(z) {
+        if (!DA.ROUTE_WAYPOINT_ZOOM_LEVELS.includes(z)) return [];
+        return this.routeWaypoints.map(w => this.lonLatToTile(w.lng, w.lat, z));
+    }
+
     // 指定ズームレベルの対象タイル集合を返す。Map<"x,y", {x, y}>。
     // z=18 のみ z18 半径、それ以外は z17 半径を使用（calculateTileStats と同じ規約）。
     collectTilesForZoom(z) {
@@ -182,12 +191,9 @@ export class DownloadAreaManager {
                 tiles.set(`${x},${y}`, { x, y });
             }
         }
-        // ルートGeoJSON由来の中間点: z=17/z=18 でのみ、点を含むタイル1枚を加算
-        if (z === DA.Z17 || z === DA.Z18) {
-            for (const w of this.routeWaypoints) {
-                const [x, y] = this.lonLatToTile(w.lng, w.lat, z);
-                tiles.set(`${x},${y}`, { x, y });
-            }
+        // ルートGeoJSON由来の中間点: 点を含むタイル1枚を加算
+        for (const [x, y] of this.routeTilesForZoom(z)) {
+            tiles.set(`${x},${y}`, { x, y });
         }
         return tiles;
     }
@@ -264,7 +270,7 @@ export class DownloadAreaManager {
 
     // ズーム別タイル統計を計算（[{ z, count, sizeMB, tiles }, ...]）
     // - Excel由来のポイント: z=18 は z18 半径、それ以外は z17 半径の円バッファ
-    // - ルートGeoJSON由来の中間点: z=17 と z=18 で「点を含むタイル1枚」のみを加算
+    // - ルートGeoJSON由来の中間点: z=14〜18 で「点を含むタイル1枚」のみを加算（z=10〜13 は加算しない）
     // tiles は [{x, y}, ...]（実測HEADリクエスト用）。
     calculateTileStats() {
         const points = this.getEffectivePoints();
@@ -283,12 +289,9 @@ export class DownloadAreaManager {
                 }
             }
 
-            // ルートGeoJSON由来の中間点: z=17/z=18 でのみ、点を含むタイル1枚を加算
-            if (z === DA.Z17 || z === DA.Z18) {
-                for (const w of this.routeWaypoints) {
-                    const [x, y] = this.lonLatToTile(w.lng, w.lat, z);
-                    tileSet.add(`${x},${y}`);
-                }
+            // ルートGeoJSON由来の中間点: 点を含むタイル1枚を加算
+            for (const [x, y] of this.routeTilesForZoom(z)) {
+                tileSet.add(`${x},${y}`);
             }
 
             const tiles = Array.from(tileSet).map(k => {
@@ -605,12 +608,18 @@ export class DownloadAreaManager {
             }
         }
 
-        // ルートGeoJSON由来の中間点: z=17/z=18 共に点を含むタイル1枚のみ加算
-        for (const w of this.routeWaypoints) {
-            const [x17, y17] = this.lonLatToTile(w.lng, w.lat, DA.Z17);
-            z17Set.add(`${x17},${y17}`);
-            const [x18, y18] = this.lonLatToTile(w.lng, w.lat, DA.Z18);
-            z18Set.add(`${x18},${y18}`);
+        // ルートGeoJSON由来の中間点: 点を含むタイル1枚のみ加算
+        const layerSets = [
+            [DA.Z14, z14Set],
+            [DA.Z15, z15Set],
+            [DA.Z16, z16Set],
+            [DA.Z17, z17Set],
+            [DA.Z18, z18Set]
+        ];
+        for (const [z, tileSet] of layerSets) {
+            for (const [x, y] of this.routeTilesForZoom(z)) {
+                tileSet.add(`${x},${y}`);
+            }
         }
 
         const tilesFromSet = (s) => Array.from(s)
