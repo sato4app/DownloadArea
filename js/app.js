@@ -202,26 +202,33 @@ class PointGPSApp {
             }
         });
 
-        // タイルサイズ実測ボタン
-        const measureTileSizeBtn = document.getElementById('measureTileSizeBtn');
-        measureTileSizeBtn.addEventListener('click', async () => {
+        // タイルサイズ実測ボタン（地図タイルの表・標高タイルの表に1つずつ）
+        // どちらも data-measure-kind（map / dem）で測る対象を決め、その表だけを更新する。
+        // 国土地理院へのリクエストを直列に保つため、実測中は両方のボタンを無効にする。
+        const measureButtons = [
+            document.getElementById('measureTileSizeBtn'),
+            document.getElementById('measureDemSizeBtn')
+        ];
+        const runMeasurement = async (button) => {
+            const kind = button.dataset.measureKind;
+            const kindLabel = (kind === 'dem') ? '標高タイル' : '地図タイル';
             if (!this.downloadAreaManager.isAreaDisplayEnabled()) {
                 this.showMessage('「領域表示」をONにしてから実測してください', 'warning');
                 return;
             }
 
             const ok = confirm(
-                'タイルを1枚ずつ国土地理院に問い合わせて実際のサイズを集計します。\n' +
+                `${kindLabel}を1枚ずつ国土地理院に問い合わせて実際のサイズを集計します。\n` +
                 '結果は正確ですが、タイル1000枚あたり3〜5分程度かかります。\n' +
                 '実行してもよろしいですか？'
             );
             if (!ok) return;
 
-            measureTileSizeBtn.disabled = true;
-            const originalLabel = measureTileSizeBtn.textContent;
+            measureButtons.forEach(b => { b.disabled = true; });
+            const originalLabel = button.textContent;
             try {
-                const result = await this.downloadAreaManager.measureTileSizes((done, total) => {
-                    measureTileSizeBtn.textContent = `${done}/${total}`;
+                const result = await this.downloadAreaManager.measureTileSizes(kind, (done, total) => {
+                    button.textContent = `${done}/${total}`;
                 });
                 if (result.success && result.demMissing.length > 0) {
                     // データの無い標高タイルは、minoh-hiking でも取得できない（3D表示では粗いデータで補う）
@@ -229,22 +236,28 @@ class PointGPSApp {
                         .map(m => `${m.label}(z=${m.z}) ${m.missing}枚`)
                         .join(' / ');
                     this.showMessage(
-                        `${result.tileCount}枚のタイル実サイズを集計しました\n` +
-                        `データの無い標高タイル: ${missing}`,
+                        `${kindLabel} ${result.tileCount}枚の実サイズを集計しました\n` +
+                        `データの無いタイル: ${missing}`,
                         'warning'
                     );
                 } else if (result.success) {
-                    this.showMessage(`${result.tileCount}枚のタイル実サイズを集計しました`);
+                    this.showMessage(`${kindLabel} ${result.tileCount}枚の実サイズを集計しました`);
                 } else if (result.reason === 'empty') {
-                    this.showMessage('対象タイルがありません', 'warning');
+                    // 標高タイルはルート沿いだけが対象なので、ルートが無ければ1枚も無い
+                    const hint = (kind === 'dem' && !this.downloadAreaManager.hasRoute())
+                        ? '（ルートを読み込むと対象になります）' : '';
+                    this.showMessage(`対象の${kindLabel}がありません${hint}`, 'warning');
                 }
             } catch (error) {
                 console.error('タイルサイズ実測エラー:', error);
                 this.showError('タイルサイズの実測中にエラーが発生しました');
             } finally {
-                measureTileSizeBtn.textContent = originalLabel;
-                measureTileSizeBtn.disabled = false;
+                button.textContent = originalLabel;
+                measureButtons.forEach(b => { b.disabled = false; });
             }
+        };
+        measureButtons.forEach(button => {
+            button.addEventListener('click', () => runMeasurement(button));
         });
 
         // 対象タイルの図示の選択（地図タイルのズーム、または標高タイルの種類）

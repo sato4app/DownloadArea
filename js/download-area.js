@@ -546,13 +546,15 @@ export class DownloadAreaManager {
         }
     }
 
-    // 全レベルのタイル（地図・標高）へ直列0.1秒間隔でHEADリクエストし、実サイズ合計で表示を更新する。
+    // 地図タイル（kind='map'）または標高タイル（kind='dem'）の全レベルへ、直列0.1秒間隔で
+    // HEADリクエストし、実サイズ合計でその統計表を更新する。地図と標高は欄が別なので、別々に測る。
     // onProgress(done, total) が指定されていれば進捗を通知する。
-    // 戻り値の demMissing は、データの無い（404）標高タイルがあった種類の一覧 [{ label, z, missing }]。
-    async measureTileSizes(onProgress = null) {
-        const stats = this.calculateTileStats();
-        const demStats = this.calculateDemStats();
-        const total = [...stats, ...demStats].reduce((sum, s) => sum + s.count, 0);
+    // 戻り値の demMissing は、データの無い（404）標高タイルがあった種類の一覧 [{ label, z, missing }]
+    // （地図タイルを測ったときは空）。
+    async measureTileSizes(kind, onProgress = null) {
+        const isDem = (kind === 'dem');
+        const stats = isDem ? this.calculateDemStats() : this.calculateTileStats();
+        const total = stats.reduce((sum, s) => sum + s.count, 0);
         if (total === 0) {
             return { success: false, reason: 'empty' };
         }
@@ -575,18 +577,19 @@ export class DownloadAreaManager {
 
         const measured = [];
         for (const s of stats) {
-            measured.push(await measureLevel(s, DA.MAP_TILESET));
-        }
-        const measuredDem = [];
-        for (const s of demStats) {
-            measuredDem.push(await measureLevel(s, s.tileset));
+            measured.push(await measureLevel(s, isDem ? s.tileset : DA.MAP_TILESET));
         }
 
-        this.updateTileStatsDisplay(measured);
-        this.updateDemStatsDisplay(measuredDem);
-        const demMissing = measuredDem
-            .filter(s => s.missing > 0)
-            .map(s => ({ label: s.label, z: s.z, missing: s.missing }));
+        if (isDem) {
+            this.updateDemStatsDisplay(measured);
+        } else {
+            this.updateTileStatsDisplay(measured);
+        }
+        const demMissing = isDem
+            ? measured
+                .filter(s => s.missing > 0)
+                .map(s => ({ label: s.label, z: s.z, missing: s.missing }))
+            : [];
         return { success: true, tileCount: total, demMissing };
     }
 
