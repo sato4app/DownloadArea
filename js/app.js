@@ -171,6 +171,11 @@ class PointGPSApp {
         setupBufferRadiusControl('bufferR18Slider', 'bufferR18Value',
             { min: DA.BUFFER_R18_MIN, max: DA.BUFFER_R18_MAX, step: DA.BUFFER_R18_STEP, value: DA.BUFFER_M_Z18 },
             (v) => this.downloadAreaManager.setBufferR18(v));
+        // 標高タイルの範囲（ルートからの片側の幅）
+        setupBufferRadiusControl('demRouteBufferSlider', 'demRouteBufferValue',
+            { min: DA.DEM.ROUTE_BUFFER_MIN, max: DA.DEM.ROUTE_BUFFER_MAX,
+              step: DA.DEM.ROUTE_BUFFER_STEP, value: DA.DEM.ROUTE_BUFFER_M },
+            (v) => this.downloadAreaManager.setDemRouteBuffer(v));
 
         // ルート読み込み(GeoJSON) ボタン
         const loadRouteBtn = document.getElementById('loadRouteBtn');
@@ -218,7 +223,17 @@ class PointGPSApp {
                 const result = await this.downloadAreaManager.measureTileSizes((done, total) => {
                     measureTileSizeBtn.textContent = `${done}/${total}`;
                 });
-                if (result.success) {
+                if (result.success && result.demMissing.length > 0) {
+                    // データの無い標高タイルは、minoh-hiking でも取得できない（3D表示では粗いデータで補う）
+                    const missing = result.demMissing
+                        .map(m => `${m.label}(z=${m.z}) ${m.missing}枚`)
+                        .join(' / ');
+                    this.showMessage(
+                        `${result.tileCount}枚のタイル実サイズを集計しました\n` +
+                        `データの無い標高タイル: ${missing}`,
+                        'warning'
+                    );
+                } else if (result.success) {
                     this.showMessage(`${result.tileCount}枚のタイル実サイズを集計しました`);
                 } else if (result.reason === 'empty') {
                     this.showMessage('対象タイルがありません', 'warning');
@@ -232,18 +247,19 @@ class PointGPSApp {
             }
         });
 
-        // ズーム別タイルグリッド表示の選択
+        // 対象タイルの図示の選択（地図タイルのズーム、または標高タイルの種類）
         const tileGridZoomSelect = document.getElementById('tileGridZoomSelect');
         tileGridZoomSelect.addEventListener('change', () => {
             const value = tileGridZoomSelect.value;
-            this.downloadAreaManager.setTileGridZoom(value === '' ? null : value);
+            this.downloadAreaManager.setTileGridTarget(value);
 
             if (value === '') {
                 this.showMessage('タイルグリッドの図示を解除しました');
             } else if (!this.downloadAreaManager.isAreaDisplayEnabled()) {
                 this.showMessage('「領域表示」をONにするとタイルグリッドが表示されます', 'warning');
             } else {
-                this.showMessage(`z=${value} の対象タイルを地図に図示しました`);
+                const target = this.downloadAreaManager.describeTileGridValue(value);
+                this.showMessage(`${target} の対象タイルを地図に図示しました`);
             }
         });
 
@@ -274,17 +290,31 @@ class PointGPSApp {
 
         exportDownloadAreaBtn.addEventListener('click', async () => {
             try {
-                const result = await this.downloadAreaManager.exportFiles();
+                // 標高タイルはルート沿いだけなので、ルートを読み込み忘れると標高のレイヤーが出力されない。
+                // そのまま公開すると配信中の標高タイルの一覧が消えるため、出力の前に確かめる
+                // （ポイントもルートも無い場合は exportFiles がエラーを返すので、ここでは聞かない）
+                const dam = this.downloadAreaManager;
+                if (!dam.hasRoute() && dam.getEligiblePoints().length > 0
+                    && !confirm(CONFIG.MESSAGES.DEM_NO_ROUTE_CONFIRM)) {
+                    return;
+                }
+
+                const result = await dam.exportFiles();
                 if (result.success) {
                     // 保存ダイアログで名前を変えられるため、実際に保存した名前を表示する
                     const names = (result.filenames && result.filenames.length > 0)
                         ? result.filenames.join(' と ')
                         : 'tile_buffers.geojson と tile_manifest.json';
+                    const demLine = result.demCounts.length > 0
+                        ? `標高（ルート片側${result.demRouteBufferM}m）: `
+                            + result.demCounts.map(d => `${d.label}:${d.count}枚`).join(' / ')
+                        : '標高: なし（ルート未読み込み）';
                     this.showMessage(
                         `${names} を出力しました\n` +
                         `対象: ${result.pointCount}ポイント / ` +
                         `z14:${result.z14Count}枚 / z15:${result.z15Count}枚 / z16:${result.z16Count}枚 / ` +
-                        `z17:${result.z17Count}枚 / z18:${result.z18Count}枚`
+                        `z17:${result.z17Count}枚 / z18:${result.z18Count}枚\n` +
+                        demLine
                     );
                 } else if (result.error === 'キャンセル') {
                     // 片方だけ保存済みの状態は分かりにくいため、その旨を知らせる

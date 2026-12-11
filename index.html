@@ -198,21 +198,46 @@
                     </div>
                 </div>
 
+                <!-- 標高タイルの範囲（ルート沿いの片側の幅）。min/max/step/value は config.js の値を app.js が設定する -->
+                <div class="buffer-radius-control dem-control" role="group" aria-labelledby="dem-control-title">
+                    <div id="dem-control-title" class="control-group-title"
+                         title="minoh-hiking の3D表示用。読み込んだルート沿いだけを対象にします（ポイントの円は使いません）">
+                        標高タイル（ルート沿い）
+                    </div>
+                    <div class="buffer-radius-row">
+                        <label for="demRouteBufferSlider"
+                               title="ルートの中心線から片側にこの幅以内に掛かるタイルを対象にします">片側の幅</label>
+                        <input type="range" id="demRouteBufferSlider"
+                               aria-label="標高タイル ルートからの片側の幅スライダー">
+                        <input type="number" id="demRouteBufferValue"
+                               aria-label="標高タイル ルートからの片側の幅(m)" class="buffer-radius-value">
+                        <span class="unit-label">m</span>
+                    </div>
+                </div>
+
                 <!-- ズーム別タイルグリッド表示 -->
                 <div class="tile-grid-control" role="group" aria-label="ズーム別対象タイルの図示">
                     <label for="tileGridZoomSelect">対象タイルを地図に図示</label>
                     <select id="tileGridZoomSelect"
                             title="選択したズームレベルでダウンロード対象となるタイルを地図上に矩形で図示します">
                         <option value="">表示しない</option>
-                        <option value="10">z=10</option>
-                        <option value="11">z=11</option>
-                        <option value="12">z=12</option>
-                        <option value="13">z=13</option>
-                        <option value="14">z=14</option>
-                        <option value="15">z=15</option>
-                        <option value="16">z=16</option>
-                        <option value="17">z=17</option>
-                        <option value="18">z=18</option>
+                        <optgroup label="地図タイル">
+                            <option value="10">z=10</option>
+                            <option value="11">z=11</option>
+                            <option value="12">z=12</option>
+                            <option value="13">z=13</option>
+                            <option value="14">z=14</option>
+                            <option value="15">z=15</option>
+                            <option value="16">z=16</option>
+                            <option value="17">z=17</option>
+                            <option value="18">z=18</option>
+                        </optgroup>
+                        <!-- value は config.js の DOWNLOAD_AREA.DEM.LAYERS のキー -->
+                        <optgroup label="標高タイル">
+                            <option value="dem10">10m (z=14)</option>
+                            <option value="dem5">5m (z=15)</option>
+                            <option value="dem1">1m (z=17)</option>
+                        </optgroup>
                     </select>
                 </div>
 
@@ -225,7 +250,7 @@
                         <button id="measureTileSizeBtn"
                                 type="button"
                                 class="measure-size-btn"
-                                title="国土地理院サーバーへタイルごとにHEADリクエストし、実サイズの合計を表示します">
+                                title="国土地理院サーバーへタイルごとにHEADリクエストし、実サイズの合計を表示します（地図・標高とも）">
                             実測
                         </button>
                     </div>
@@ -276,6 +301,40 @@
                         <input type="text" id="tileCountTotal" class="tile-stats-count" readonly value="0">
                         <span class="unit-label">枚</span>
                         <input type="text" id="tileSizeTotal" class="tile-stats-size" readonly value="0.0">
+                        <span class="unit-label">MB</span>
+                    </div>
+
+                    <!-- 標高タイル（ルート沿い）。id の末尾は config.js の DOWNLOAD_AREA.DEM.LAYERS のキー -->
+                    <div class="tile-stats-section"
+                         title="10m・5m は標準、1m は任意（minoh-hiking で利用者が選んだときだけダウンロード）">
+                        標高タイル（1mは任意）
+                    </div>
+                    <div class="tile-stats-row" data-dem="dem10">
+                        <span class="tile-stats-label">10m z=14</span>
+                        <input type="text" id="demCount_dem10" class="tile-stats-count" readonly value="0">
+                        <span class="unit-label">枚</span>
+                        <input type="text" id="demSize_dem10" class="tile-stats-size" readonly value="0.0">
+                        <span class="unit-label">MB</span>
+                    </div>
+                    <div class="tile-stats-row" data-dem="dem5">
+                        <span class="tile-stats-label">5m z=15</span>
+                        <input type="text" id="demCount_dem5" class="tile-stats-count" readonly value="0">
+                        <span class="unit-label">枚</span>
+                        <input type="text" id="demSize_dem5" class="tile-stats-size" readonly value="0.0">
+                        <span class="unit-label">MB</span>
+                    </div>
+                    <div class="tile-stats-row" data-dem="dem1">
+                        <span class="tile-stats-label">1m z=17</span>
+                        <input type="text" id="demCount_dem1" class="tile-stats-count" readonly value="0">
+                        <span class="unit-label">枚</span>
+                        <input type="text" id="demSize_dem1" class="tile-stats-size" readonly value="0.0">
+                        <span class="unit-label">MB</span>
+                    </div>
+                    <div class="tile-stats-row tile-stats-total">
+                        <span class="tile-stats-label">合計</span>
+                        <input type="text" id="demCountTotal" class="tile-stats-count" readonly value="0">
+                        <span class="unit-label">枚</span>
+                        <input type="text" id="demSizeTotal" class="tile-stats-size" readonly value="0.0">
                         <span class="unit-label">MB</span>
                     </div>
                 </div>
